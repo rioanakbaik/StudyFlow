@@ -1,0 +1,184 @@
+/* Tambahan StudyFlow: form, Calendar, Notes (pakai variabel dari App.css) */
+
+.assignment-form select,
+.assignment-form textarea {
+  width: 100%;
+  padding: 13px;
+  color: var(--text);
+  background: #1A1925;
+  border: 1px solid #343145;
+  border-radius: 10px;
+  font-family: inherit;
+  font-size: 14px;
+  outline: none;
+}
+
+.assignment-form textarea {
+  min-height: 130px;
+  resize: vertical;
+}
+
+.assignment-form textarea:focus,
+.assignment-form select:focus {
+  border-color: var(--purple);
+  box-shadow: 0 0 0 3px rgba(139, 92, 246, 0.12);
+}
+
+.assignment-form textarea::placeholder {
+  color: #696679;
+}
+
+.assignment-form input[type='color'] {
+  height: 46px;
+  padding: 4px;
+  cursor: pointer;
+}
+
+.add-button:disabled,
+.assignment-form select:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: none;
+}
+
+.assignment-form + .panel-description {
+  margin: 18px 0 0;
+}
+
+.overdue {
+  color: #FF9BAF !important;
+}
+
+/* CALENDAR */
+
+.calendar-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.calendar-header h2 {
+  margin: 0;
+}
+
+.calendar-nav {
+  display: flex;
+  gap: 8px;
+}
+
+.calendar-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.calendar-dayname {
+  padding: 6px 0;
+  text-align: center;
+  color: var(--muted);
+  font-size: 10px;
+  letter-spacing: 1px;
+}
+
+.calendar-cell {
+  min-height: 48px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  color: var(--text);
+  background: rgba(30, 26, 44, 0.6);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  font-size: 12px;
+  cursor: pointer;
+  transition: border-color 0.2s, background 0.2s;
+}
+
+.calendar-cell.empty {
+  background: transparent;
+  border-color: transparent;
+  cursor: default;
+}
+
+.calendar-cell:not(.empty):hover {
+  border-color: rgba(167, 139, 250, 0.4);
+}
+
+.calendar-cell.today {
+  border-color: var(--purple-light);
+}
+
+.calendar-cell.selected {
+  background: rgba(139, 92, 246, 0.25);
+  border-color: var(--purple);
+}
+
+.calendar-dots {
+  display: flex;
+  gap: 3px;
+  height: 6px;
+}
+
+.calendar-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+
+/* NOTES */
+
+.notes-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 16px;
+  margin-top: 20px;
+}
+
+.note-card {
+  padding: 20px;
+  background: rgba(30, 26, 44, 0.75);
+  border: 1px solid var(--border);
+  border-radius: 15px;
+}
+
+.note-card h3 {
+  margin: 0 0 6px;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+
+.note-card small {
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.note-card p {
+  margin: 14px 0 0;
+  color: #C5C1D2;
+  font-size: 12px;
+  line-height: 1.7;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.note-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+@media (max-width: 600px) {
+  .calendar-cell {
+    min-height: 42px;
+    font-size: 11px;
+  }
+
+  .calendar-grid {
+    gap: 4px;
+  }
+}
