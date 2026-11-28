@@ -1,12 +1,38 @@
 import { useEffect, useState } from 'react'
 import type { CSSProperties, FormEvent } from 'react'
+import SettingsPage, {
+  type ThemeMode,
+  type AccentColor,
+} from './SettingsPage'
+import ProfileCard from './ProfileCard'
+import { supabase } from './lib/supabaseClient'
+import AuthPage from './AuthPage'
+import ProfilePage from './ProfilePage'
+import RemindersPage, { type Reminder } from './RemindersPage'
+import PomodoroPage from './PomodoroPage'
+import CalendarPage from './CalendarPage'
+import NotesPage from './NotesPage'
+import SpinPage from './SpinPage'
+import CalculatorPage from './CalculatorPage'
 import './App.css'
+import './extras.css'
 
-type Page = 'Dashboard' | 'My Courses' | 'Assignments' | 'Calendar' | 'Notes'
+type Page =
+  | 'Dashboard'
+  | 'My Courses'
+  | 'Assignments'
+  | 'Calendar'
+  | 'Notes'
+  | 'Pomodoro'
+  | 'Reminders'
+  | 'Spin'
+  | 'Calculator'
+  | 'Settings'
 type Status = 'Not Started' | 'In Progress' | 'Completed'
 
 type Assignment = {
   id: number
+  dbId?: string
   title: string
   course: string
   deadline: string
@@ -15,6 +41,7 @@ type Assignment = {
 
 type Course = {
   id: number
+  dbId?: string
   name: string
   lecturer: string
   color: string
@@ -26,6 +53,10 @@ const menus: { name: Page; icon: string }[] = [
   { name: 'Assignments', icon: '▤' },
   { name: 'Calendar', icon: '◷' },
   { name: 'Notes', icon: '▧' },
+  { name: 'Pomodoro', icon: '◴' },
+  { name: 'Spin', icon: '✳' },
+  { name: 'Reminders', icon: '♧' },
+  { name: 'Calculator', icon: '⊞' },
 ]
 
 // Baca list dari localStorage dengan aman (pastikan hasilnya array)
@@ -38,16 +69,85 @@ function loadList<T>(key: string): T[] {
   }
 }
 
+type AppProfile = {
+  id: string
+  username: string
+  display_name: string
+  bio: string
+  avatar_url: string | null
+  banner_url: string | null
+}
+
 function App() {
   const [activePage, setActivePage] = useState<Page>('Dashboard')
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
   const [profileOpen, setProfileOpen] = useState(false)
+  const [userId, setUserId] = useState('')
+  const [showProfile, setShowProfile] = useState(false)
+  const [userProfile, setUserProfile] = useState<AppProfile | null>(null)
+  const [isAuthenticated, setIsAuthenticated] = useState(false)
+  const [authLoading, setAuthLoading] = useState(true)
+  const [showProfileCard, setShowProfileCard] = useState(false)
+  const [joinedAt, setJoinedAt] = useState<string | null>(null)
+
+  const [theme, setTheme] = useState<ThemeMode>(() => {
+    const saved = localStorage.getItem('studyflow-theme')
+    return saved === 'dark' || saved === 'light' || saved === 'system'
+      ? saved
+      : 'dark'
+  })
+
+  const [accent, setAccent] = useState<AccentColor>(() => {
+    const saved = localStorage.getItem('studyflow-accent')
+    const validAccents: AccentColor[] = [
+      'purple',
+      'pink',
+      'blue',
+      'green',
+      'orange',
+      'red',
+      'teal',
+    ]
+
+    return validAccents.includes(saved as AccentColor)
+      ? (saved as AccentColor)
+      : 'purple'
+  })
+
+  // Simpan preferensi tema dan warna
+  useEffect(() => {
+    localStorage.setItem('studyflow-theme', theme)
+    localStorage.setItem('studyflow-accent', accent)
+  }, [theme, accent])
+
+  // Terapkan tema dan ikuti perubahan tema perangkat
+  useEffect(() => {
+    const media = window.matchMedia('(prefers-color-scheme: dark)')
+
+    const applyTheme = () => {
+      const effectiveTheme =
+        theme === 'system' ? (media.matches ? 'dark' : 'light') : theme
+
+      document.documentElement.dataset.theme = effectiveTheme
+      document.documentElement.dataset.accent = accent
+    }
+
+    applyTheme()
+    media.addEventListener('change', applyTheme)
+
+    return () => media.removeEventListener('change', applyTheme)
+  }, [theme, accent])
 
   const [assignments, setAssignments] = useState<Assignment[]>(() =>
     loadList<Assignment>('studyflow-assignments')
   )
   const [courses, setCourses] = useState<Course[]>(() =>
     loadList<Course>('studyflow-courses')
+  )
+  const [coursesReady, setCoursesReady] = useState(false)
+  const [assignmentsReady, setAssignmentsReady] = useState(false)
+  const [reminders, setReminders] = useState<Reminder[]>(() =>
+    loadList<Reminder>('studyflow-reminders')
   )
 
   const [title, setTitle] = useState('')
@@ -56,23 +156,388 @@ function App() {
   const [courseName, setCourseName] = useState('')
   const [lecturer, setLecturer] = useState('')
   const [courseColor, setCourseColor] = useState('#8B5CF6')
+  const [editingId, setEditingId] = useState<number | null>(null)
 
   useEffect(() => {
+    if (!assignmentsReady) return
     localStorage.setItem('studyflow-assignments', JSON.stringify(assignments))
-  }, [assignments])
+  }, [assignments, assignmentsReady])
 
   useEffect(() => {
+    if (!coursesReady) return
     localStorage.setItem('studyflow-courses', JSON.stringify(courses))
-  }, [courses])
+  }, [courses, coursesReady])
+
+  useEffect(() => {
+    localStorage.setItem('studyflow-reminders', JSON.stringify(reminders))
+  }, [reminders])
+
+  // AUTHENTICATION
+  useEffect(() => {
+    let mounted = true
+
+    void supabase.auth.getSession().then(({ data, error }) => {
+      if (!mounted) return
+      if (error) console.error('Session error:', error.message)
+      setIsAuthenticated(Boolean(data.session))
+      setUserId(data.session?.user.id ?? '')
+      setAuthLoading(false)
+    })
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (!mounted) return
+      setIsAuthenticated(Boolean(session))
+      setUserId(session?.user.id ?? '')
+      if (!session) setUserProfile(null)
+      setAuthLoading(false)
+    })
+
+    return () => {
+      mounted = false
+      subscription.unsubscribe()
+    }
+  }, [])
+
+  // Muat profil setelah login, supaya nama dan avatar tidak hilang saat refresh
+  // (sesuaikan nama tabel "profiles" kalau di Supabase-mu berbeda)
+  useEffect(() => {
+    if (!userId) return
+    let cancelled = false
+
+    void supabase
+      .from('profiles')
+      .select('id, username, display_name, bio, avatar_url, banner_url')
+      .eq('id', userId)
+      .maybeSingle()
+      .then(({ data, error }) => {
+        if (cancelled) return
+        if (error) {
+          console.error('Profile error:', error.message)
+          return
+        }
+        if (data) setUserProfile(data as AppProfile)
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [userId])
+
+  // Tanggal akun dibuat (untuk kartu profil)
+  useEffect(() => {
+    if (!userId) {
+      setJoinedAt(null)
+      return
+    }
+
+    let cancelled = false
+
+    void supabase.auth.getUser().then(({ data, error }) => {
+      if (cancelled) return
+      if (error) {
+        console.error('Failed to load account creation date:', error)
+        return
+      }
+      setJoinedAt(data.user?.created_at ?? null)
+    })
+
+    return () => {
+      cancelled = true
+    }
+  }, [userId])
+
+  // Muat courses dari Supabase
+  useEffect(() => {
+    if (!userId) return
+
+    let cancelled = false
+
+    async function loadCourses() {
+      setCoursesReady(false)
+
+      const { data, error } = await supabase
+        .from('courses')
+        .select('id, name, lecturer, color')
+        .eq('user_id', userId)
+        .order('created_at', { ascending: true })
+
+      if (cancelled) return
+
+      if (error) {
+        console.error('Courses load error:', error.message)
+        setCoursesReady(true)
+        return
+      }
+
+      if (data && data.length > 0) {
+        setCourses(
+          data.map((item, index) => ({
+            id: Date.now() + index,
+            dbId: item.id,
+            name: item.name,
+            lecturer: item.lecturer ?? '',
+            color: item.color ?? '#8B5CF6',
+          }))
+        )
+        setCoursesReady(true)
+        return
+      }
+
+      // Database kosong: impor data lama dari localStorage (sekali saja)
+      const localCourses = loadList<Course>('studyflow-courses')
+
+      if (localCourses.length > 0) {
+        const rows = localCourses.map((item) => ({
+          user_id: userId,
+          name: item.name,
+          lecturer: item.lecturer ?? '',
+          color: item.color ?? '#8B5CF6',
+        }))
+
+        const { data: inserted, error: insertError } = await supabase
+          .from('courses')
+          .insert(rows)
+          .select('id, name, lecturer, color')
+
+        if (cancelled) return
+
+        if (insertError) {
+          console.error('Courses import error:', insertError.message)
+          setCoursesReady(true)
+          return
+        }
+
+        setCourses(
+          (inserted ?? []).map((item, index) => ({
+            id: localCourses[index]?.id ?? Date.now() + index,
+            dbId: item.id,
+            name: item.name,
+            lecturer: item.lecturer ?? '',
+            color: item.color ?? '#8B5CF6',
+          }))
+        )
+      } else {
+        setCourses([])
+      }
+
+      setCoursesReady(true)
+    }
+
+    void loadCourses()
+
+    return () => {
+      cancelled = true
+    }
+  }, [userId])
+
+  // Muat assignments dari Supabase
+  useEffect(() => {
+    if (!userId) {
+      setAssignments([])
+      setAssignmentsReady(false)
+      return
+    }
+
+    let cancelled = false
+
+    async function loadAssignments() {
+      setAssignmentsReady(false)
+
+      const { data, error } = await supabase
+        .from('assignments')
+        .select('id, title, course, due_date, status')
+        .eq('user_id', userId)
+        .order('created_at', { ascending: true })
+
+      if (cancelled) return
+
+      if (error) {
+        console.error('Assignments load error:', error.message)
+        setAssignmentsReady(true)
+        return
+      }
+
+      // Database sudah berisi data: pakai data Supabase
+      if (data && data.length > 0) {
+        setAssignments(
+          data.map((item, index) => ({
+            id: Date.now() + index,
+            dbId: item.id,
+            title: item.title,
+            course: item.course ?? '',
+            deadline: item.due_date ?? '',
+            status: (item.status ?? 'Not Started') as Status,
+          }))
+        )
+        setAssignmentsReady(true)
+        return
+      }
+
+      // Database kosong: impor data lama dari localStorage (sekali saja)
+      const localAssignments = loadList<Assignment>('studyflow-assignments')
+
+      if (localAssignments.length > 0) {
+        const rows = localAssignments.map((item) => ({
+          user_id: userId,
+          title: item.title,
+          course: item.course,
+          due_date: item.deadline || null,
+          status: item.status,
+        }))
+
+        const { data: inserted, error: insertError } = await supabase
+          .from('assignments')
+          .insert(rows)
+          .select('id, title, course, due_date, status')
+
+        if (cancelled) return
+
+        if (insertError) {
+          console.error('Assignments import error:', insertError.message)
+          setAssignmentsReady(true)
+          return
+        }
+
+        setAssignments(
+          (inserted ?? []).map((item, index) => ({
+            id: localAssignments[index]?.id ?? Date.now() + index,
+            dbId: item.id,
+            title: item.title,
+            course: item.course ?? '',
+            deadline: item.due_date ?? '',
+            status: (item.status ?? 'Not Started') as Status,
+          }))
+        )
+      } else {
+        setAssignments([])
+      }
+
+      setAssignmentsReady(true)
+    }
+
+    void loadAssignments()
+
+    return () => {
+      cancelled = true
+    }
+  }, [userId])
+
+  async function handleSignOut() {
+    const { error } = await supabase.auth.signOut()
+
+    if (error) {
+      window.alert(error.message)
+      return
+    }
+
+    setProfileOpen(false)
+    setShowProfile(false)
+    setShowProfileCard(false)
+    setUserProfile(null)
+    setCourses([])
+    setCoursesReady(false)
+    setAssignments([])
+    setAssignmentsReady(false)
+    localStorage.removeItem('studyflow-courses')
+    localStorage.removeItem('studyflow-assignments')
+    setActivePage('Dashboard')
+  }
 
   // ASSIGNMENT FUNCTIONS
-  function addAssignment(event: FormEvent<HTMLFormElement>) {
+  async function addAssignment(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
 
-    if (!title.trim() || !course || !deadline) return
+    if (
+      !title.trim() ||
+      !course ||
+      !deadline ||
+      !userId ||
+      !assignmentsReady
+    ) {
+      return
+    }
+
+    // MODE EDIT
+    if (editingId !== null) {
+      const existing = assignments.find((item) => item.id === editingId)
+      if (!existing) {
+        resetAssignmentForm()
+        return
+      }
+
+      const updatedData = {
+        title: title.trim(),
+        course,
+        due_date: deadline,
+      }
+
+      let dbId = existing.dbId
+
+      if (dbId) {
+        const { error } = await supabase
+          .from('assignments')
+          .update(updatedData)
+          .eq('id', dbId)
+          .eq('user_id', userId)
+
+        if (error) {
+          window.alert(`Failed to update assignment: ${error.message}`)
+          return
+        }
+      } else {
+        // Data lama yang belum punya ID database: simpan sebagai data baru
+        const { data, error } = await supabase
+          .from('assignments')
+          .insert({
+            user_id: userId,
+            ...updatedData,
+            status: existing.status,
+          })
+          .select('id')
+          .single()
+
+        if (error) {
+          window.alert(`Failed to save assignment: ${error.message}`)
+          return
+        }
+
+        dbId = data.id
+      }
+
+      setAssignments((previous) =>
+        previous.map((item) =>
+          item.id === editingId
+            ? { ...item, title: title.trim(), course, deadline, dbId }
+            : item
+        )
+      )
+      resetAssignmentForm()
+      return
+    }
+
+    // MODE TAMBAH
+    const { data, error } = await supabase
+      .from('assignments')
+      .insert({
+        user_id: userId,
+        title: title.trim(),
+        course,
+        due_date: deadline,
+        status: 'Not Started',
+      })
+      .select('id')
+      .single()
+
+    if (error) {
+      window.alert(`Failed to save assignment: ${error.message}`)
+      return
+    }
 
     const newAssignment: Assignment = {
       id: Date.now(),
+      dbId: data.id,
       title: title.trim(),
       course,
       deadline,
@@ -80,50 +545,114 @@ function App() {
     }
 
     setAssignments((previous) => [...previous, newAssignment])
+    resetAssignmentForm()
+  }
+
+  function resetAssignmentForm() {
+    setEditingId(null)
     setTitle('')
     setCourse('')
     setDeadline('')
   }
 
-  function changeStatus(id: number, status: Status) {
+  function startEdit(item: Assignment) {
+    setEditingId(item.id)
+    setTitle(item.title)
+    setCourse(item.course)
+    setDeadline(item.deadline)
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+
+  async function changeStatus(id: number, status: Status) {
+    const selected = assignments.find((item) => item.id === id)
+    if (!selected) return
+
+    if (selected.dbId) {
+      const { error } = await supabase
+        .from('assignments')
+        .update({ status })
+        .eq('id', selected.dbId)
+        .eq('user_id', userId)
+
+      if (error) {
+        window.alert(`Failed to update status: ${error.message}`)
+        return
+      }
+    }
+
     setAssignments((previous) =>
       previous.map((item) => (item.id === id ? { ...item, status } : item))
     )
   }
 
-  function deleteAssignment(id: number) {
+  async function deleteAssignment(id: number) {
+    const selected = assignments.find((item) => item.id === id)
+    if (!selected) return
+
+    if (selected.dbId) {
+      const { error } = await supabase
+        .from('assignments')
+        .delete()
+        .eq('id', selected.dbId)
+        .eq('user_id', userId)
+
+      if (error) {
+        window.alert(`Failed to delete assignment: ${error.message}`)
+        return
+      }
+    }
+
+    if (editingId === id) resetAssignmentForm()
     setAssignments((previous) => previous.filter((item) => item.id !== id))
   }
 
   // COURSE FUNCTIONS
-  function addCourse(event: FormEvent<HTMLFormElement>) {
+  async function addCourse(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
 
     const name = courseName.trim()
-    if (!name) return
+    if (!name || !userId || !coursesReady) return
 
     const alreadyExists = courses.some(
       (item) => item.name.toLowerCase() === name.toLowerCase()
     )
+
     if (alreadyExists) {
       window.alert(`Course "${name}" already exists.`)
       return
     }
 
-    const newCourse: Course = {
+    const newCourse = {
       id: Date.now(),
       name,
       lecturer: lecturer.trim(),
       color: courseColor,
     }
 
-    setCourses((previous) => [...previous, newCourse])
+    const { data, error } = await supabase
+      .from('courses')
+      .insert({
+        user_id: userId,
+        name: newCourse.name,
+        lecturer: newCourse.lecturer,
+        color: newCourse.color,
+      })
+      .select('id')
+      .single()
+
+    if (error) {
+      window.alert(`Failed to save course: ${error.message}`)
+      return
+    }
+
+    setCourses((previous) => [...previous, { ...newCourse, dbId: data.id }])
+
     setCourseName('')
     setLecturer('')
     setCourseColor('#8B5CF6')
   }
 
-  function deleteCourse(id: number) {
+  async function deleteCourse(id: number) {
     const selectedCourse = courses.find((item) => item.id === id)
     if (!selectedCourse) return
 
@@ -141,9 +670,38 @@ function App() {
     const confirmed = window.confirm(
       `Are you sure you want to delete "${selectedCourse.name}"?`
     )
+
     if (!confirmed) return
 
+    if (selectedCourse.dbId) {
+      const { error } = await supabase
+        .from('courses')
+        .delete()
+        .eq('id', selectedCourse.dbId)
+        .eq('user_id', userId)
+
+      if (error) {
+        window.alert(`Failed to delete course: ${error.message}`)
+        return
+      }
+    }
+
     setCourses((previous) => previous.filter((item) => item.id !== id))
+  }
+
+  // REMINDER FUNCTIONS
+  function addReminder(data: Omit<Reminder, 'id'>) {
+    setReminders((previous) => [...previous, { id: Date.now(), ...data }])
+  }
+
+  function updateReminder(id: number, data: Omit<Reminder, 'id'>) {
+    setReminders((previous) =>
+      previous.map((item) => (item.id === id ? { ...item, ...data } : item))
+    )
+  }
+
+  function deleteReminder(id: number) {
+    setReminders((previous) => previous.filter((item) => item.id !== id))
   }
 
   // DASHBOARD DATA
@@ -158,12 +716,53 @@ function App() {
       ? 0
       : Math.round((completedCount / assignments.length) * 100)
 
+  const todayKey = new Date().toLocaleDateString('en-CA')
+
+  const sortedAssignments = [...assignments].sort((a, b) =>
+    a.deadline.localeCompare(b.deadline)
+  )
+
   const recentAssignments = [...assignments]
     .sort((a, b) => b.id - a.id)
     .slice(0, 3)
 
+  const displayName = userProfile?.display_name || 'Student'
+  const avatarContent = userProfile?.avatar_url ? (
+    <img src={userProfile.avatar_url} alt="Avatar" />
+  ) : (
+    displayName.charAt(0).toUpperCase()
+  )
+
+  if (authLoading) {
+    return <div className="auth-loading">Loading StudyFlow...</div>
+  }
+
+  if (!isAuthenticated) {
+    return <AuthPage onAuthenticated={() => setIsAuthenticated(true)} />
+  }
+
   return (
     <div className="app">
+      {showProfile && userId && (
+        <ProfilePage
+          userId={userId}
+          onClose={() => setShowProfile(false)}
+          onProfileUpdated={(profile) => setUserProfile(profile)}
+        />
+      )}
+
+      {showProfileCard && userProfile && (
+        <ProfileCard
+          profile={userProfile}
+          joinedAt={joinedAt}
+          onClose={() => setShowProfileCard(false)}
+          onEdit={() => {
+            setShowProfileCard(false)
+            setShowProfile(true)
+          }}
+        />
+      )}
+
       <aside className={`sidebar ${sidebarCollapsed ? 'collapsed' : ''}`}>
         <div className="brand">
           <div className="brand-icon">S</div>
@@ -190,7 +789,9 @@ function App() {
             } as CSSProperties
           }
         >
-          <div className="nav-indicator" />
+          {menus.some((menu) => menu.name === activePage) && (
+            <div className="nav-indicator" />
+          )}
 
           {menus.map((menu) => (
             <button
@@ -213,13 +814,13 @@ function App() {
               onClick={() => setProfileOpen((previous) => !previous)}
               aria-expanded={profileOpen}
             >
-              <div className="avatar">S</div>
+              <div className="avatar">{avatarContent}</div>
 
               {!sidebarCollapsed && (
                 <>
                   <div className="profile-details">
-                    <strong>Student</strong>
-                    <small>My Workspace</small>
+                    <strong>{displayName}</strong>
+                    <small>@{userProfile?.username || 'student'}</small>
                   </div>
                   <span className="profile-arrow">
                     {profileOpen ? '⌃' : '⌄'}
@@ -231,25 +832,39 @@ function App() {
             {profileOpen && !sidebarCollapsed && (
               <div className="profile-dropdown">
                 <div className="dropdown-heading">
-                  <strong>Student</strong>
+                  <strong>{displayName}</strong>
                   <small>Personal Account</small>
                 </div>
 
-                <div className="dropdown-option">
+                <button
+                  className="dropdown-option"
+                  type="button"
+                  onClick={() => {
+                    setProfileOpen(false)
+                    setShowProfileCard(true)
+                  }}
+                >
                   <span>◉</span>
                   <div>
                     <strong>My Profile</strong>
-                    <small>Coming soon</small>
+                    <small>Edit your personal profile</small>
                   </div>
-                </div>
+                </button>
 
-                <div className="dropdown-option">
+                <button
+                  className="dropdown-option"
+                  type="button"
+                  onClick={() => {
+                    setProfileOpen(false)
+                    setActivePage('Settings')
+                  }}
+                >
                   <span>⚙</span>
                   <div>
                     <strong>Settings</strong>
-                    <small>Coming soon</small>
+                    <small>Customize your workspace</small>
                   </div>
-                </div>
+                </button>
 
                 <button
                   className="dropdown-close"
@@ -257,6 +872,14 @@ function App() {
                   onClick={() => setProfileOpen(false)}
                 >
                   Close Menu
+                </button>
+
+                <button
+                  className="dropdown-close"
+                  type="button"
+                  onClick={() => void handleSignOut()}
+                >
+                  Sign Out
                 </button>
               </div>
             )}
@@ -269,7 +892,7 @@ function App() {
           <span className="breadcrumb">Workspace / {activePage}</span>
           <div className="topbar-right">
             <span className="date">Your learning space</span>
-            <div className="avatar">S</div>
+            <div className="avatar">{avatarContent}</div>
           </div>
         </header>
 
@@ -280,7 +903,7 @@ function App() {
               <div className="welcome">
                 <div>
                   <span className="eyebrow">STUDENT WORKSPACE</span>
-                  <h1>Good day, Student.</h1>
+                  <h1>Good day, {displayName}.</h1>
                   <p>Make today count. One task at a time.</p>
                 </div>
                 <div className="welcome-decoration">✦</div>
@@ -433,12 +1056,17 @@ function App() {
               </div>
 
               <div className="assignment-panel">
-                <h2>Add New Assignment</h2>
+                <h2>{editingId !== null ? 'Edit Assignment' : 'Add New Assignment'}</h2>
                 <p className="panel-description">
-                  Enter the details of your new task.
+                  {editingId !== null
+                    ? 'Update the details, then save your changes.'
+                    : 'Enter the details of your new task.'}
                 </p>
 
-                <form className="assignment-form" onSubmit={addAssignment}>
+                <form
+                  className="assignment-form"
+                  onSubmit={(event) => void addAssignment(event)}
+                >
                   <label>
                     Assignment title
                     <input
@@ -483,10 +1111,20 @@ function App() {
                   <button
                     className="add-button"
                     type="submit"
-                    disabled={courses.length === 0}
+                    disabled={courses.length === 0 || !assignmentsReady}
                   >
-                    + Add Assignment
+                    {editingId !== null ? 'Save Changes' : '+ Add Assignment'}
                   </button>
+
+                  {editingId !== null && (
+                    <button
+                      className="view-all-button"
+                      type="button"
+                      onClick={resetAssignmentForm}
+                    >
+                      Cancel
+                    </button>
+                  )}
                 </form>
 
                 {courses.length === 0 && (
@@ -517,19 +1155,33 @@ function App() {
                   </div>
                 ) : (
                   <div className="assignment-list">
-                    {assignments.map((item) => (
+                    {sortedAssignments.map((item) => (
                       <article className="assignment-item" key={item.id}>
                         <div className="assignment-info">
                           <h3>{item.title}</h3>
                           <p>{item.course}</p>
-                          <small>Deadline: {item.deadline}</small>
+                          <small
+                            className={
+                              item.status !== 'Completed' && item.deadline < todayKey
+                                ? 'overdue'
+                                : undefined
+                            }
+                          >
+                            Deadline: {item.deadline}
+                            {item.status !== 'Completed' && item.deadline < todayKey
+                              ? ' · Overdue'
+                              : ''}
+                          </small>
                         </div>
 
                         <div className="assignment-actions">
                           <select
                             value={item.status}
                             onChange={(event) =>
-                              changeStatus(item.id, event.target.value as Status)
+                              void changeStatus(
+                                item.id,
+                                event.target.value as Status
+                              )
                             }
                           >
                             <option>Not Started</option>
@@ -538,9 +1190,17 @@ function App() {
                           </select>
 
                           <button
+                            className="view-all-button"
+                            type="button"
+                            onClick={() => startEdit(item)}
+                          >
+                            Edit
+                          </button>
+
+                          <button
                             className="delete-button"
                             type="button"
-                            onClick={() => deleteAssignment(item.id)}
+                            onClick={() => void deleteAssignment(item.id)}
                           >
                             Delete
                           </button>
@@ -633,7 +1293,7 @@ function App() {
                         <button
                           className="delete-button"
                           type="button"
-                          onClick={() => deleteCourse(item.id)}
+                          onClick={() => void deleteCourse(item.id)}
                         >
                           Delete Course
                         </button>
@@ -646,15 +1306,38 @@ function App() {
           )}
 
           {/* OTHER PAGES */}
-          {(activePage === 'Calendar' || activePage === 'Notes') && (
-            <div className="welcome">
-              <div>
-                <span className="eyebrow">STUDENT WORKSPACE</span>
-                <h1>{activePage}</h1>
-                <p>This workspace is coming soon.</p>
-              </div>
-              <div className="welcome-decoration">✦</div>
-            </div>
+          {activePage === 'Calendar' && (
+            <CalendarPage
+              assignments={assignments}
+              courses={courses}
+              reminders={reminders}
+            />
+          )}
+
+          {activePage === 'Notes' && <NotesPage courses={courses} />}
+
+          {activePage === 'Settings' && (
+            <SettingsPage
+              theme={theme}
+              accent={accent}
+              onThemeChange={setTheme}
+              onAccentChange={setAccent}
+            />
+          )}
+
+          {activePage === 'Pomodoro' && <PomodoroPage />}
+
+          {activePage === 'Spin' && <SpinPage />}
+
+          {activePage === 'Calculator' && <CalculatorPage />}
+
+          {activePage === 'Reminders' && (
+            <RemindersPage
+              reminders={reminders}
+              onAdd={addReminder}
+              onUpdate={updateReminder}
+              onDelete={deleteReminder}
+            />
           )}
         </section>
       </main>

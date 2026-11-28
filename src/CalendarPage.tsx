@@ -1,4 +1,6 @@
+
 import { useState } from 'react'
+import type { Reminder } from './RemindersPage'
 
 type Item = {
   id: number
@@ -8,7 +10,10 @@ type Item = {
   status: string
 }
 
-type CourseColor = { name: string; color: string }
+type CourseColor = {
+  name: string
+  color: string
+}
 
 const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 
@@ -19,12 +24,18 @@ function toKey(year: number, month: number, day: number) {
 function CalendarPage({
   assignments,
   courses,
+  reminders,
 }: {
   assignments: Item[]
   courses: CourseColor[]
+  reminders: Reminder[]
 }) {
   const now = new Date()
-  const todayKey = toKey(now.getFullYear(), now.getMonth(), now.getDate())
+  const todayKey = toKey(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate()
+  )
 
   const [year, setYear] = useState(now.getFullYear())
   const [month, setMonth] = useState(now.getMonth())
@@ -35,6 +46,7 @@ function CalendarPage({
 
   const firstDay = new Date(year, month, 1).getDay()
   const daysInMonth = new Date(year, month + 1, 0).getDate()
+
   const cells: (number | null)[] = [
     ...Array<null>(firstDay).fill(null),
     ...Array.from({ length: daysInMonth }, (_, index) => index + 1),
@@ -57,13 +69,21 @@ function CalendarPage({
     setSelected(todayKey)
   }
 
-  const selectedItems = assignments.filter((item) => item.deadline === selected)
+  const selectedItems = assignments.filter(
+    (item) => item.deadline === selected
+  )
+
+  const selectedReminders = reminders
+    .filter((item) => item.date === selected)
+    .sort((a, b) => a.time.localeCompare(b.time))
 
   return (
     <>
+      {/* CALENDAR */}
       <div className="assignment-panel">
         <div className="calendar-header">
           <h2>{monthLabel}</h2>
+
           <div className="calendar-nav">
             <button
               className="view-all-button"
@@ -73,9 +93,15 @@ function CalendarPage({
             >
               ‹
             </button>
-            <button className="view-all-button" type="button" onClick={goToday}>
+
+            <button
+              className="view-all-button"
+              type="button"
+              onClick={goToday}
+            >
               Today
             </button>
+
             <button
               className="view-all-button"
               type="button"
@@ -96,28 +122,49 @@ function CalendarPage({
 
           {cells.map((day, index) => {
             if (day === null) {
-              return <div className="calendar-cell empty" key={`empty-${index}`} />
+              return (
+                <div
+                  className="calendar-cell empty"
+                  key={`empty-${index}`}
+                />
+              )
             }
 
             const key = toKey(year, month, day)
-            const dayItems = assignments.filter((item) => item.deadline === key)
+
+            const dayItems = assignments.filter(
+              (item) => item.deadline === key
+            )
+
+            const dayReminders = reminders.filter(
+              (item) => item.date === key
+            )
 
             return (
               <button
                 key={key}
                 type="button"
-                className={`calendar-cell ${key === todayKey ? 'today' : ''} ${
-                  key === selected ? 'selected' : ''
-                }`}
+                className={`calendar-cell ${
+                  key === todayKey ? 'today' : ''
+                } ${key === selected ? 'selected' : ''}`}
                 onClick={() => setSelected(key)}
               >
                 <span>{day}</span>
+
                 <span className="calendar-dots">
                   {dayItems.slice(0, 3).map((item) => (
                     <span
                       className="calendar-dot"
-                      key={item.id}
+                      key={`assignment-${item.id}`}
                       style={{ background: colorOf(item.course) }}
+                    />
+                  ))}
+
+                  {dayReminders.slice(0, 3).map((item) => (
+                    <span
+                      className="calendar-dot"
+                      key={`reminder-${item.id}`}
+                      style={{ background: '#F59E0B' }}
                     />
                   ))}
                 </span>
@@ -125,13 +172,22 @@ function CalendarPage({
             )
           })}
         </div>
+
+        <div className="panel-description">
+          <span style={{ color: '#8B5CF6' }}>●</span> Assignment
+          {'  '}
+          <span style={{ color: '#F59E0B' }}>●</span> Reminder
+        </div>
       </div>
 
+      {/* ASSIGNMENT DEADLINES */}
       <div className="assignment-panel">
         <h2>Deadlines on {selected}</h2>
 
         {selectedItems.length === 0 ? (
-          <p className="panel-description">No deadlines on this day.</p>
+          <p className="panel-description">
+            No deadlines on this day.
+          </p>
         ) : (
           <div className="recent-list">
             {selectedItems.map((item) => (
@@ -140,6 +196,7 @@ function CalendarPage({
                   <strong>{item.title}</strong>
                   <small>{item.course}</small>
                 </div>
+
                 <span
                   className={`status-pill ${
                     item.status === 'Completed'
@@ -151,6 +208,35 @@ function CalendarPage({
                 >
                   {item.status}
                 </span>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* REMINDERS */}
+      <div className="assignment-panel">
+        <h2>Reminders on {selected}</h2>
+
+        {selectedReminders.length === 0 ? (
+          <p className="panel-description">
+            No reminders on this day.
+          </p>
+        ) : (
+          <div className="recent-list">
+            {selectedReminders.map((item) => (
+              <div className="recent-item" key={item.id}>
+                <div className="recent-item-info">
+                  <strong>{item.title}</strong>
+
+                  <small>
+                    {item.category} · {item.time}
+                  </small>
+
+                  {item.notes && (
+                    <small>{item.notes}</small>
+                  )}
+                </div>
               </div>
             ))}
           </div>

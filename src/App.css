@@ -1304,3 +1304,184 @@ select option {
   background: #171522;
   color: #F5F3FF;
 }
+.avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: inherit;
+}
+
+.dropdown-option {
+  width: 100%;
+  border: none;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+/* THEME SYSTEM */
+
+:root {
+  --purple: var(--accent);
+  --purple-light: var(--accent-light);
+  --purple-soft: var(--accent-soft);
+}
+
+:root[data-theme='light'] body {
+  background:
+    radial-gradient(
+      ellipse at 15% 0%,
+      var(--accent-bg),
+      transparent 35%
+    ),
+    var(--bg);
+}
+
+:root[data-theme='light'] .sidebar {
+  background: rgba(255, 255, 255, 0.94);
+}
+
+:root[data-theme='light'] .topbar {
+  background: rgba(255, 255, 255, 0.82);
+}
+
+:root[data-theme='light'] .welcome {
+  background:
+    radial-gradient(circle at 85% 30%, var(--accent-bg), transparent 35%),
+    linear-gradient(120deg, #FFFFFF, #F1EDF8);
+  color: var(--text);
+}
+
+:root[data-theme='light'] .welcome p,
+:root[data-theme='light'] .stat-label,
+:root[data-theme='light'] .workspace-card p,
+:root[data-theme='light'] .assignment-form label {
+  color: var(--muted);
+}
+
+:root[data-theme='light'] .stat-card,
+:root[data-theme='light'] .workspace-card,
+:root[data-theme='light'] .assignment-panel,
+:root[data-theme='light'] .dashboard-overview,
+:root[data-theme='light'] .recent-panel {
+  background: var(--surface);
+  color: var(--text);
+}
+
+:root[data-theme='light'] .assignment-item,
+:root[data-theme='light'] .recent-item,
+:root[data-theme='light'] .course-card {
+  background: var(--surface-light);
+  color: var(--text);
+}
+
+:root[data-theme='light'] .assignment-form input,
+:root[data-theme='light'] .assignment-form select,
+:root[data-theme='light'] .assignment-actions select,
+:root[data-theme='light'] select {
+  background: #FFFFFF;
+  color: var(--text);
+  border-color: var(--border);
+}
+
+:root[data-theme='light'] .assignment-form input::placeholder {
+  color: #9992A6;
+}
+
+:root[data-theme='light'] .profile-dropdown {
+  background: #FFFFFF;
+  border-color: var(--border);
+}
+
+:root[data-theme='light'] .dropdown-option strong,
+:root[data-theme='light'] .dropdown-heading strong {
+  color: var(--text);
+}
+
+:root[data-theme='light'] .profile {
+  color: var(--text);
+}
+
+:root[data-theme='light'] .avatar {
+  background: var(--accent-bg);
+  color: var(--accent);
+  border-color: var(--accent-border);
+}
+
+:root[data-theme='light'] .progress-track {
+  background: #E7E2EF;
+}
+
+:root[data-theme='light'] .nav-item:hover {
+  color: var(--text);
+  background: var(--accent-bg);
+}
+
+:root[data-theme='light'] .liquid-nav .nav-item.active {
+  color: var(--accent);
+}
+
+:root[data-theme='light'] .nav-indicator {
+  background: var(--accent-bg);
+  border-color: var(--accent-border);
+  box-shadow: none;
+}
+
+:root[data-theme='light'] .course-card:hover {
+  background: #F4F0FA;
+}
+
+:root[data-theme='light'] .assignment-info h3,
+:root[data-theme='light'] .stat-card h2,
+:root[data-theme='light'] .workspace-card h3,
+:root[data-theme='light'] .section-heading h2,
+:root[data-theme='light'] .assignment-panel h2,
+:root[data-theme='light'] .overview-header h2,
+:root[data-theme='light'] .recent-header h2 {
+  color: var(--text);
+}
+
+:root[data-theme='light'] .dropdown-close {
+  background: var(--accent-bg);
+  color: var(--accent);
+}
+
+:root[data-theme='light'] select option {
+  background: #FFFFFF;
+  color: #241D32;
+}
+
+/* ACCENT COLOR CONNECTION */
+
+.add-button,
+.profile-save-button {
+  background: var(--accent);
+}
+
+.add-button:hover,
+.profile-save-button:hover {
+  background: var(--accent-hover);
+}
+
+.view-all-button,
+.dropdown-close {
+  color: var(--accent-soft);
+  background: var(--accent-bg);
+  border-color: var(--accent-border);
+}
+
+.eyebrow,
+.card-link,
+.progress-number,
+.profile-arrow {
+  color: var(--accent-light);
+}
+
+.nav-indicator {
+  background: var(--accent-bg);
+  border-color: var(--accent-border);
+}
+
+:root[data-theme='light'] .view-all-button,
+:root[data-theme='light'] .dropdown-close {
+  color: var(--accent);
+}
